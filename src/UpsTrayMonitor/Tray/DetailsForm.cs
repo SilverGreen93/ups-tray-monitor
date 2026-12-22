@@ -106,6 +106,7 @@ public sealed class DetailsForm : Form
             Text = string.IsNullOrEmpty(versionText) ? "UPS Tray Monitor" : $"UPS Tray Monitor {versionText}",
             Font = new Font("Segoe UI", 9.5f),
             ForeColor = UpsPresentation.TextSecondary,
+            BackColor = UpsPresentation.WindowBackground,
             AutoSize = true,
             Location = new Point(14, 7),
         };
@@ -116,6 +117,7 @@ public sealed class DetailsForm : Form
             Text = "USB UPS",
             Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
             ForeColor = UpsPresentation.TextPrimary,
+            BackColor = UpsPresentation.WindowBackground,
             AutoSize = true,
             Location = new Point(18, TopBar + 14),
             MaximumSize = new Size(FormWidth - 90, 0),
@@ -127,7 +129,7 @@ public sealed class DetailsForm : Form
             Text = "—",
             AutoSize = true,
             Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(0x10, 0x12, 0x18),
+            ForeColor = UpsPresentation.StatusTextColor,
             BackColor = UpsPresentation.Unknown,
             Padding = new Padding(10, 4, 10, 4),
         };
@@ -172,6 +174,7 @@ public sealed class DetailsForm : Form
             Text = "Source: —",
             Font = new Font("Segoe UI", 8.5f),
             ForeColor = UpsPresentation.TextSecondary,
+            BackColor = UpsPresentation.WindowBackground,
             AutoSize = true,
             Location = new Point(20, TopBar + 312),
         };
@@ -182,6 +185,7 @@ public sealed class DetailsForm : Form
             Text = "",
             Font = new Font("Segoe UI", 8.5f),
             ForeColor = UpsPresentation.TextSecondary,
+            BackColor = UpsPresentation.WindowBackground,
             AutoSize = true,
         };
         _footerTime.Location = new Point(FormWidth - 20 - _footerTime.PreferredWidth, TopBar + 312);
@@ -319,6 +323,7 @@ public sealed class DetailsForm : Form
         {
             Text = caption,
             ForeColor = UpsPresentation.TextSecondary,
+            BackColor = UpsPresentation.WindowBackground,
             AutoSize = true,
             Location = new Point(20, y),
         };
@@ -328,6 +333,7 @@ public sealed class DetailsForm : Form
         {
             Text = "—",
             ForeColor = UpsPresentation.TextPrimary,
+            BackColor = UpsPresentation.WindowBackground,
             Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
             AutoSize = true,
         };

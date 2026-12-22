@@ -30,7 +30,7 @@ public static class StatusIcon
             var body = new Rectangle(2, 9, 22, 15);
             var nub = new Rectangle(25, 13, 3, 7);
 
-            using (var bodyBrush = new SolidBrush(Color.FromArgb(0x24, 0x29, 0x33)))
+            using (var bodyBrush = new SolidBrush(UpsPresentation.IconBodyBackground))
             using (var outline = new Pen(Color.FromArgb(hasData ? 0xD7 : 0x66, color), 1.4f))
             using (var path = RoundedRect(body, 3))
             {
@@ -56,7 +56,7 @@ public static class StatusIcon
                 // Lightning bolt while on battery.
                 if (sample!.Status is UpsStatus.OnBattery or UpsStatus.Critical)
                 {
-                    using var bolt = new SolidBrush(Color.FromArgb(0x12, 0x15, 0x1C));
+                    using var bolt = new SolidBrush(UpsPresentation.IconDetail);
                     Point[] points =
                     {
                         new(17, 10), new(11, 17), new(14, 17),

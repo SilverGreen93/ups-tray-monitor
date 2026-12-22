@@ -18,11 +18,15 @@ public sealed class AboutForm : Form
         ShowInTaskbar = false;
         ShowIcon = false;
         Font = new Font("Segoe UI", 9.5f);
+        BackColor = UpsPresentation.WindowBackground;
+        ForeColor = UpsPresentation.TextPrimary;
 
         var appNameLabel = new Label
         {
             Text = "UPS Tray Monitor",
             Font = new Font("Segoe UI", 13f, FontStyle.Bold),
+            ForeColor = UpsPresentation.TextPrimary,
+            BackColor = UpsPresentation.WindowBackground,
             AutoSize = true,
             Location = new Point(24, 20),
         };
@@ -32,6 +36,8 @@ public sealed class AboutForm : Form
         var versionLabel = new Label
         {
             Text = $"Version {version?.ToString(2) ?? "Unknown"}",
+            ForeColor = UpsPresentation.TextSecondary,
+            BackColor = UpsPresentation.WindowBackground,
             AutoSize = true,
             Location = new Point(24, 56),
         };
@@ -43,6 +49,8 @@ public sealed class AboutForm : Form
         var copyrightLabel = new Label
         {
             Text = copyright,
+            ForeColor = UpsPresentation.TextSecondary,
+            BackColor = UpsPresentation.WindowBackground,
             AutoSize = true,
             Location = new Point(24, 82),
         };
@@ -53,7 +61,10 @@ public sealed class AboutForm : Form
             Text = "GitHub",
             AutoSize = true,
             Location = new Point(24, 116),
+            BackColor = UpsPresentation.WindowBackground,
             LinkColor = UpsPresentation.Link,
+            ActiveLinkColor = UpsPresentation.Link,
+            VisitedLinkColor = UpsPresentation.Link,
         };
         gitHubLink.LinkClicked += (_, _) =>
             Process.Start(new ProcessStartInfo(GitHubUrl) { UseShellExecute = true });
@@ -66,7 +77,13 @@ public sealed class AboutForm : Form
             Size = new Size(84, 28),
             Location = new Point(ClientSize.Width - 24 - 84, ClientSize.Height - 18 - 28),
             Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
+            FlatStyle = FlatStyle.Flat,
+            ForeColor = UpsPresentation.TextPrimary,
+            BackColor = UpsPresentation.WindowBackground,
         };
+        closeButton.FlatAppearance.BorderSize = 0;
+        closeButton.FlatAppearance.MouseOverBackColor = UpsPresentation.CardBackground;
+        closeButton.FlatAppearance.MouseDownBackColor = UpsPresentation.CardBackground;
         Controls.Add(closeButton);
         AcceptButton = closeButton;
     }

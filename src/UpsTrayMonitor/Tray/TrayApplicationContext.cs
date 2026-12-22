@@ -35,7 +35,12 @@ public sealed class TrayApplicationContext : ApplicationContext
             Visible = true,
         };
 
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip
+        {
+            BackColor = UpsPresentation.WindowBackground,
+            ForeColor = UpsPresentation.TextPrimary,
+            Renderer = new ToolStripProfessionalRenderer(new UpsColorTable()),
+        };
         menu.Items.Add("Show details", null, (_, _) => _detailsForm.HandleTrayIconClick(_lastSample));
         menu.Items.Add("Refresh now", null, (_, _) => _refreshRequested = true);
 

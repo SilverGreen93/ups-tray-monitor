@@ -4,7 +4,7 @@ using System.Media;
 namespace UpSTrayMonitor.Tray;
 
 /// <summary>
-/// Minimal dark-themed prompt that asks for a non-negative whole number.
+/// Minimal themed prompt that asks for a non-negative whole number.
 /// Matches the popup window's palette; Enter accepts, Esc cancels.
 /// </summary>
 internal sealed class InputDialog : Form
@@ -36,6 +36,7 @@ internal sealed class InputDialog : Form
         {
             Text = prompt,
             ForeColor = UpsPresentation.TextSecondary,
+            BackColor = UpsPresentation.WindowBackground,
             AutoSize = true,
             MaximumSize = new Size(ClientSize.Width - 32, 0),
             Location = new Point(16, 14),
@@ -64,6 +65,7 @@ internal sealed class InputDialog : Form
         {
             Text = "W",
             ForeColor = UpsPresentation.TextSecondary,
+            BackColor = UpsPresentation.WindowBackground,
             AutoSize = true,
             Location = new Point(132, inputY + 4),
         };

@@ -10,10 +10,13 @@ namespace UpSTrayMonitor.Tray;
 public sealed class TrayApplicationContext : ApplicationContext
 {
     private const int PollIntervalMs = 5000;
+    private const int ThemePollIntervalMs = 250;
 
     private readonly UpsMonitor _monitor;
     private readonly NotifyIcon _notifyIcon;
     private readonly DetailsForm _detailsForm;
+    private readonly ContextMenuStrip _menu;
+    private readonly System.Windows.Forms.Timer _themeTimer = new() { Interval = ThemePollIntervalMs };
     private readonly Thread _pollThread;
     private readonly object _uiLock = new();
 
@@ -35,12 +38,13 @@ public sealed class TrayApplicationContext : ApplicationContext
             Visible = true,
         };
 
-        var menu = new ContextMenuStrip
+        _menu = new ContextMenuStrip
         {
             BackColor = UpsPresentation.WindowBackground,
             ForeColor = UpsPresentation.TextPrimary,
             Renderer = new ToolStripProfessionalRenderer(new UpsColorTable()),
         };
+        var menu = _menu;
         menu.Items.Add("Show details", null, (_, _) => _detailsForm.HandleTrayIconClick(_lastSample));
         menu.Items.Add("Refresh now", null, (_, _) => _refreshRequested = true);
 
@@ -87,6 +91,10 @@ public sealed class TrayApplicationContext : ApplicationContext
         });
         menu.Items.Add("Exit", null, (_, _) => ExitApplication());
         _notifyIcon.ContextMenuStrip = menu;
+        foreach (ToolStripItem item in menu.Items)
+        {
+            item.ForeColor = UpsPresentation.TextPrimary;
+        }
 
         // Single left-click toggles the popup: visible → hide, hidden → show.
         // DetailsForm does NOT auto-hide on losing focus, so this is a simple, race-free toggle.
@@ -112,6 +120,10 @@ public sealed class TrayApplicationContext : ApplicationContext
 
         Application.ApplicationExit += (_, _) => Cleanup();
 
+        WindowsTheme.Changed += OnWindowsThemeChanged;
+        WindowsTheme.Start();
+        _themeTimer.Tick += (_, _) => WindowsTheme.Refresh();
+        _themeTimer.Start();
         _pollThread.Start();
     }
 
@@ -190,16 +202,42 @@ public sealed class TrayApplicationContext : ApplicationContext
         {
             _notifyIcon.Text = UpsPresentation.BuildTooltip(sample);
 
-            var newIcon = StatusIcon.Create(sample);
-            Icon? oldIcon = _notifyIcon.Icon;
-            _notifyIcon.Icon = newIcon;
-            oldIcon?.Dispose();
+            UpdateIcon(sample);
 
             if (_detailsForm.Visible)
             {
                 _detailsForm.Update(sample);
             }
         }
+    }
+
+    private void OnWindowsThemeChanged(object? sender, EventArgs e)
+    {
+        if (_exitRequested)
+        {
+            return;
+        }
+
+        _menu.BackColor = UpsPresentation.WindowBackground;
+        _menu.ForeColor = UpsPresentation.TextPrimary;
+        _menu.Renderer = new ToolStripProfessionalRenderer(new UpsColorTable());
+        foreach (ToolStripItem item in _menu.Items)
+        {
+            item.ForeColor = UpsPresentation.TextPrimary;
+        }
+
+        lock (_uiLock)
+        {
+            UpdateIcon(_lastSample);
+        }
+    }
+
+    private void UpdateIcon(UpsSample? sample)
+    {
+        var newIcon = StatusIcon.Create(sample);
+        Icon? oldIcon = _notifyIcon.Icon;
+        _notifyIcon.Icon = newIcon;
+        oldIcon?.Dispose();
     }
 
     /// <summary>
@@ -229,6 +267,10 @@ public sealed class TrayApplicationContext : ApplicationContext
     private void Cleanup()
     {
         _exitRequested = true;
+        _themeTimer.Stop();
+        _themeTimer.Dispose();
+        WindowsTheme.Changed -= OnWindowsThemeChanged;
+        WindowsTheme.Stop();
 
         try
         {

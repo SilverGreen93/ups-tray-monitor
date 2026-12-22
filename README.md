@@ -22,7 +22,7 @@ More UPS models and brands should be compatible, even though they are not tested
   power and runtime (Windows tooltip limit: 128 characters).
 - **Left-click** the tray icon → popup window with the same information in
   detail (battery bar, model, data source, last update time). The UI follows the
-  Windows light/dark application theme.
+  Windows light/dark application theme and updates when that theme changes.
 - **Right-click** → menu with *Show details*, *Refresh now*, *Start at Windows
   startup* and *Exit*.
 - **Power override** – if the UPS reports a load but no measured power (Power is
@@ -161,7 +161,8 @@ src\UpSTrayMonitor\
     ├── InputDialog.cs             Small themed number prompt
     ├── DetailsForm.cs             Popup window shown on left-click
     ├── StatusIcon.cs              Runtime-drawn tray icon (battery glyph)
+    ├── ThemeBinding.cs            Live theme updates for open forms
     ├── UpsColorTable.cs           Themed tray context-menu colors
     ├── UpsPresentation.cs         Shared colors, status text, tooltip builder
-    └── WindowsTheme.cs            Windows light/dark theme detection
+    └── WindowsTheme.cs            Windows theme detection and change notifications
 ```

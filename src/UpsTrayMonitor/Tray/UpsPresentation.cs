@@ -6,8 +6,8 @@ namespace UpSTrayMonitor.Tray;
 public static class UpsPresentation
 {
     // Keep the original dark palette and provide a contrasting light palette.
-    // Properties read the Windows setting when the UI is created so every form
-    // uses the same theme.
+    // Properties read the Windows setting when the UI is created or refreshed
+    // so every form uses the same theme.
     private static readonly Color DarkWindowBackground = Color.FromArgb(0x14, 0x17, 0x1E);
     private static readonly Color DarkCardBackground = Color.FromArgb(0x1D, 0x22, 0x2D);
     private static readonly Color DarkTextPrimary = Color.FromArgb(0xEA, 0xEE, 0xF5);

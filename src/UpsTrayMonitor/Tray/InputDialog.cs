@@ -108,6 +108,43 @@ internal sealed class InputDialog : Form
             _input.Focus();
             _input.SelectAll();
         };
+
+        ThemeBinding.Register(this, ApplyTheme);
+    }
+
+    /// <summary>Reapplies the palette while the dialog is open.</summary>
+    private void ApplyTheme()
+    {
+        BackColor = UpsPresentation.WindowBackground;
+        ForeColor = UpsPresentation.TextPrimary;
+
+        foreach (Control control in Controls)
+        {
+            switch (control)
+            {
+                case TextBox textBox:
+                    textBox.BackColor = UpsPresentation.CardBackground;
+                    textBox.ForeColor = UpsPresentation.TextPrimary;
+                    break;
+
+                case Button button:
+                    button.BackColor = UpsPresentation.WindowBackground;
+                    button.ForeColor = UpsPresentation.TextSecondary;
+                    button.FlatAppearance.MouseOverBackColor = UpsPresentation.CardBackground;
+                    button.FlatAppearance.MouseDownBackColor = UpsPresentation.CardBackground;
+                    break;
+
+                case Label label:
+                    label.BackColor = UpsPresentation.WindowBackground;
+                    label.ForeColor = UpsPresentation.TextSecondary;
+                    break;
+            }
+        }
+
+        if (AcceptButton is Button acceptButton)
+        {
+            acceptButton.ForeColor = UpsPresentation.TextPrimary;
+        }
     }
 
     private void Accept(int current, int max)

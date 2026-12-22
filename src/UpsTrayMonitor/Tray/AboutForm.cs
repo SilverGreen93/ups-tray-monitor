@@ -7,6 +7,8 @@ public sealed class AboutForm : Form
 {
     private const string GitHubUrl = "https://github.com/SilverGreen93/ups-tray-monitor";
 
+    private readonly Label _appNameLabel;
+
     public AboutForm()
     {
         Text = "About UPS Tray Monitor";
@@ -21,7 +23,7 @@ public sealed class AboutForm : Form
         BackColor = UpsPresentation.WindowBackground;
         ForeColor = UpsPresentation.TextPrimary;
 
-        var appNameLabel = new Label
+        _appNameLabel = new Label
         {
             Text = "UPS Tray Monitor",
             Font = new Font("Segoe UI", 13f, FontStyle.Bold),
@@ -30,7 +32,7 @@ public sealed class AboutForm : Form
             AutoSize = true,
             Location = new Point(24, 20),
         };
-        Controls.Add(appNameLabel);
+        Controls.Add(_appNameLabel);
 
         Version? version = Assembly.GetExecutingAssembly().GetName().Version;
         var versionLabel = new Label
@@ -86,5 +88,42 @@ public sealed class AboutForm : Form
         closeButton.FlatAppearance.MouseDownBackColor = UpsPresentation.CardBackground;
         Controls.Add(closeButton);
         AcceptButton = closeButton;
+
+        ThemeBinding.Register(this, ApplyTheme);
+    }
+
+    /// <summary>Reapplies the palette while the About window is open.</summary>
+    private void ApplyTheme()
+    {
+        BackColor = UpsPresentation.WindowBackground;
+        ForeColor = UpsPresentation.TextPrimary;
+
+        foreach (Control control in Controls)
+        {
+            switch (control)
+            {
+                case LinkLabel link:
+                    link.BackColor = UpsPresentation.WindowBackground;
+                    link.ForeColor = UpsPresentation.TextSecondary;
+                    link.LinkColor = UpsPresentation.Link;
+                    link.ActiveLinkColor = UpsPresentation.Link;
+                    link.VisitedLinkColor = UpsPresentation.Link;
+                    break;
+
+                case Label label:
+                    label.BackColor = UpsPresentation.WindowBackground;
+                    label.ForeColor = ReferenceEquals(label, _appNameLabel)
+                        ? UpsPresentation.TextPrimary
+                        : UpsPresentation.TextSecondary;
+                    break;
+
+                case Button button:
+                    button.BackColor = UpsPresentation.WindowBackground;
+                    button.ForeColor = UpsPresentation.TextPrimary;
+                    button.FlatAppearance.MouseOverBackColor = UpsPresentation.CardBackground;
+                    button.FlatAppearance.MouseDownBackColor = UpsPresentation.CardBackground;
+                    break;
+            }
+        }
     }
 }

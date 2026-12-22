@@ -190,6 +190,8 @@ public sealed class DetailsForm : Form
         };
         _footerTime.Location = new Point(FormWidth - 20 - _footerTime.PreferredWidth, TopBar + 312);
         Controls.Add(_footerTime);
+
+        ThemeBinding.Register(this, ApplyTheme);
     }
 
     /// <summary>Positions the popup near the bottom-right of the work area (near the tray) and shows it.</summary>
@@ -254,6 +256,62 @@ public sealed class DetailsForm : Form
         _statusPill.Location = new Point(FormWidth - 18 - _statusPill.PreferredWidth, TopBar + 16);
         _footerTime.Location = new Point(FormWidth - 20 - _footerTime.PreferredWidth, TopBar + 312);
     }
+
+    /// <summary>Reapplies all colors without closing or recreating the popup.</summary>
+    private void ApplyTheme()
+    {
+        BackColor = UpsPresentation.WindowBackground;
+        ForeColor = UpsPresentation.TextPrimary;
+
+        foreach (Control control in Controls)
+        {
+            switch (control)
+            {
+                case Button button:
+                    button.BackColor = UpsPresentation.WindowBackground;
+                    button.ForeColor = UpsPresentation.TextSecondary;
+                    button.FlatAppearance.MouseOverBackColor = UpsPresentation.CardBackground;
+                    button.FlatAppearance.MouseDownBackColor = UpsPresentation.CardBackground;
+                    break;
+
+                case ProgressBar progressBar:
+                    progressBar.BackColor = UpsPresentation.CardBackground;
+                    progressBar.ForeColor = UpsPresentation.StatusColor(_lastSample);
+                    break;
+
+                case Panel panel:
+                    panel.BackColor = UpsPresentation.CardBackground;
+                    break;
+
+                case Label label when ReferenceEquals(label, _statusPill):
+                    label.ForeColor = UpsPresentation.StatusTextColor;
+                    label.BackColor = UpsPresentation.StatusColor(_lastSample);
+                    break;
+
+                case Label label when IsPrimaryLabel(label):
+                    label.ForeColor = UpsPresentation.TextPrimary;
+                    label.BackColor = UpsPresentation.WindowBackground;
+                    break;
+
+                case Label label:
+                    label.ForeColor = UpsPresentation.TextSecondary;
+                    label.BackColor = UpsPresentation.WindowBackground;
+                    break;
+            }
+        }
+
+        // Update also restores status-dependent colors and the override color.
+        Update(_lastSample);
+    }
+
+    private bool IsPrimaryLabel(Label label) =>
+        ReferenceEquals(label, _modelLabel)
+        || ReferenceEquals(label, _batteryValue)
+        || ReferenceEquals(label, _inputValue)
+        || ReferenceEquals(label, _batteryVoltValue)
+        || ReferenceEquals(label, _loadValue)
+        || ReferenceEquals(label, _powerValue)
+        || ReferenceEquals(label, _runtimeValue);
 
     // Note: we deliberately do NOT auto-hide on OnDeactivate. The popup stays open until
     // the user explicitly closes it (tray-icon click or the X button). This avoids the

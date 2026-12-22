@@ -84,7 +84,7 @@ internal sealed class InputDialog : Form
         };
         // Clears the override so the app falls back to whatever the UPS reports.
         var resetButton = MakeDialogButton("Reset", new Point(16, ClientSize.Height - 40));
-        resetButton.Enabled = current > 0;
+        resetButton.Visible = current > 0;
         resetButton.Click += (_, _) =>
         {
             Number = 0;

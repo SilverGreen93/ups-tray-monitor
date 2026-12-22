@@ -38,8 +38,8 @@ More UPS models and brands should be compatible, even though they are not tested
 ## Requirements
 
 - Windows 10/11 (64-bit)
-- .NET 8 runtime (the app targets `net8.0-windows`).
-  If you build it yourself, the .NET 8 SDK (or a newer SDK that can target .NET 8) is needed.
+- .NET 10 runtime (the app targets `net10.0-windows`).
+  If you build it yourself, the .NET 10 SDK (or a newer SDK that can target .NET 10) is needed.
 
 ## Build
 
@@ -61,7 +61,7 @@ a single small MSI in `installer\dist\ups-tray-monitor-<version>.msi`.
 
 The installer is **per-user**: it installs into `%LOCALAPPDATA%\Programs\UPS
 Tray Monitor`, adds a Start Menu shortcut, needs no admin rights, and registers
-in the current user's *Apps & features*. It requires the **.NET 8 Desktop
+in the current user's *Apps & features*. It requires the **.NET 10 Desktop
 Runtime (x64) or newer**; if that is missing the install stops with a clear
 message and a download link.
 
@@ -77,7 +77,7 @@ offers Repair/Remove instead).
 dotnet run --project src\UpSTrayMonitor\UpSTrayMonitor.csproj
 
 # Or the built executable
-src\UpSTrayMonitor\bin\Debug\net8.0-windows\ups-tray-monitor.exe
+src\UpSTrayMonitor\bin\Debug\net10.0-windows\ups-tray-monitor.exe
 ```
 
 ### Useful command-line modes

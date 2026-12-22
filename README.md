@@ -33,6 +33,9 @@ More UPS models and brands should be compatible, even though they are not tested
   and the dialog shows the UPS's own rated W/VA for reference. The setting
   persists across restarts (`%APPDATA%\ups-tray-monitor\settings.json`); the
   dialog's *Reset* button clears it and falls back to whatever the UPS reports.
+- **Device name** – double-click the large UPS name in the popup to set a custom
+  name. It persists across restarts in `%APPDATA%\ups-tray-monitor\settings.json`;
+  the dialog's *Reset* button (or an empty name) restores the UPS-reported model.
 - Polls the UPS every 5 seconds in the background; single instance.
 
 ## Requirements
@@ -147,7 +150,7 @@ Alternatively, do it manually:
 ```
 src\UpSTrayMonitor\
 ├── Program.cs                     Entry point + CLI modes + crash logging
-├── AppSettings.cs                 Persisted user settings (power override)
+├── AppSettings.cs                 Persisted power and device-name settings
 ├── UpsModel.cs                    UpsState / UpsSample / UpsStatus
 ├── Providers\
 │   ├── IUpsProvider.cs            Provider contract
@@ -158,7 +161,7 @@ src\UpSTrayMonitor\
 └── Tray\
     ├── TrayApplicationContext.cs  NotifyIcon, polling loop, context menu
     ├── StartupManager.cs          "Start at Windows startup" registry toggle
-    ├── InputDialog.cs             Small themed number prompt
+    ├── InputDialog.cs             Small themed number/text prompt
     ├── DetailsForm.cs             Popup window shown on left-click
     ├── StatusIcon.cs              Runtime-drawn tray icon (battery glyph)
     ├── ThemeBinding.cs            Live theme updates for open forms

@@ -118,11 +118,19 @@ public sealed class DetailsForm : Form
             Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
             ForeColor = UpsPresentation.TextPrimary,
             BackColor = UpsPresentation.WindowBackground,
-            AutoSize = true,
+            AutoSize = false,
+            AutoEllipsis = true,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Size = new Size(FormWidth - 90, 32),
             Location = new Point(18, TopBar + 14),
-            MaximumSize = new Size(FormWidth - 90, 0),
         };
         Controls.Add(_modelLabel);
+
+        // The large title is editable just like the Power value below.
+        _toolTip.SetToolTip(_modelLabel,
+            "Double-click to set a custom device name.\nReset restores the UPS-reported model.");
+        _modelLabel.Cursor = Cursors.Hand;
+        AttachEditableDoubleTap(_modelLabel, PromptDeviceName);
 
         _statusPill = new Label
         {
@@ -165,7 +173,7 @@ public sealed class DetailsForm : Form
         _toolTip.SetToolTip(_powerValue,
             "Double-click to set the UPS maximum power (W).\nEstimates Power from load % when the UPS reports no measured power.");
         _powerValue.Cursor = Cursors.Hand;
-        _powerValue.DoubleClick += (_, _) => PromptMaxPower();
+        AttachEditableDoubleTap(_powerValue, PromptMaxPower);
 
         AddDivider(TopBar + 302);
 
@@ -213,8 +221,12 @@ public sealed class DetailsForm : Form
         _statusPill.Text = hasData ? UpsPresentation.StatusText(sample) : "No data";
         _statusPill.BackColor = color;
 
-        _modelLabel.Text = sample?.Model ?? "USB UPS";
-
+        bool hasCustomName = !string.IsNullOrWhiteSpace(AppSettings.Current.DeviceName);
+        _modelLabel.Text = CurrentDeviceName(sample);
+        // Orange while the title shows the user's custom name instead of the reported model.
+        _modelLabel.ForeColor = hasCustomName
+            ? UpsPresentation.PowerOverride
+            : UpsPresentation.TextPrimary;
 
         if (sample?.BatteryPercent is int percent)
         {
@@ -254,6 +266,7 @@ public sealed class DetailsForm : Form
         }
 
         _statusPill.Location = new Point(FormWidth - 18 - _statusPill.PreferredWidth, TopBar + 16);
+        _modelLabel.Width = Math.Max(80, _statusPill.Left - _modelLabel.Left - 12);
         _footerTime.Location = new Point(FormWidth - 20 - _footerTime.PreferredWidth, TopBar + 312);
     }
 
@@ -317,6 +330,48 @@ public sealed class DetailsForm : Form
     // the user explicitly closes it (tray-icon click or the X button). This avoids the
     // WinForms race where clicking the tray icon deactivates the popup *before* the
     // MouseClick event fires, which made single-click toggle impossible.
+
+    private static string CurrentDeviceName(UpsSample? sample)
+    {
+        string? customName = AppSettings.Current.DeviceName;
+        if (!string.IsNullOrWhiteSpace(customName))
+        {
+            return customName;
+        }
+
+        string? reportedName = sample?.Model;
+        return string.IsNullOrWhiteSpace(reportedName) ? "USB UPS" : reportedName;
+    }
+
+    /// <summary>Double-click on the device name: ask for a custom name and persist it.</summary>
+    private void PromptDeviceName()
+    {
+        string current = AppSettings.Current.DeviceName ?? "";
+        string? reported = _lastSample?.Model;
+        string reportedLine = string.IsNullOrWhiteSpace(reported)
+            ? "UPS reported model: none"
+            : "UPS reported model: " + reported;
+        string overrideLine = string.IsNullOrWhiteSpace(current) ? "" : $"\nCustom name in effect: {current}";
+
+        var location = new Point(Left + (Width - 360) / 2, Top + 70);
+        using var dialog = new InputDialog(
+            "Device name",
+            reportedLine + overrideLine + "\n\n" +
+            "Enter a name to display in the title (up to " + AppSettings.MaxDeviceNameLength + " characters).\n" +
+            "Leave empty to use the UPS-reported model.",
+            current,
+            AppSettings.MaxDeviceNameLength,
+            location);
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        AppSettings.Current.DeviceName = dialog.TextValue;
+        AppSettings.Current.Save();
+        Update(_lastSample);
+    }
 
     /// <summary>Double-click on the Power value: ask for a maximum power override and persist it.</summary>
     private void PromptMaxPower()
@@ -398,6 +453,21 @@ public sealed class DetailsForm : Form
         value.Location = new Point(FormWidth - 20 - value.PreferredWidth, y);
         Controls.Add(value);
         return value;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="action"/> when the label is double-clicked with the
+    /// left button (fires on button release, unlike a raw second MouseDown).
+    /// </summary>
+    private static void AttachEditableDoubleTap(Label label, Action action)
+    {
+        label.MouseDoubleClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                action();
+            }
+        };
     }
 
     private void AddDivider(int y)

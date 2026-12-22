@@ -4,18 +4,48 @@ using System.Media;
 namespace UpSTrayMonitor.Tray;
 
 /// <summary>
-/// Minimal themed prompt that asks for a non-negative whole number.
+/// Minimal themed prompt for a non-negative whole number or a text value.
 /// Matches the popup window's palette; Enter accepts, Esc cancels.
 /// </summary>
 internal sealed class InputDialog : Form
 {
     private readonly TextBox _input;
+    private readonly bool _numeric;
+    private readonly int _currentNumber;
+    private readonly int _maxNumber;
 
     /// <summary>The number the user entered (valid whenever <see cref="DialogResult"/> is OK).</summary>
     public int Number { get; private set; }
 
+    /// <summary>The trimmed text the user entered, or null when the value was reset.</summary>
+    public string? TextValue { get; private set; }
+
     public InputDialog(string title, string prompt, int current, int max, Point location)
+        : this(title, prompt, location, true, current, max, null, 0)
     {
+    }
+
+    public InputDialog(string title, string prompt, string? current, int maxLength, Point location)
+        : this(title, prompt, location, false, 0, 0, current, maxLength)
+    {
+    }
+
+    private InputDialog(
+        string title,
+        string prompt,
+        Point location,
+        bool numeric,
+        int currentNumber,
+        int maxNumber,
+        string? currentText,
+        int maxLength)
+    {
+        _numeric = numeric;
+        _currentNumber = currentNumber;
+        _maxNumber = maxNumber;
+        Number = currentNumber;
+        TextValue = currentText;
+
         Text = title;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         ControlBox = false;
@@ -48,34 +78,44 @@ internal sealed class InputDialog : Form
         _input = new TextBox
         {
             Location = new Point(16, inputY),
-            Size = new Size(110, 26),
+            Size = new Size(numeric ? 110 : ClientSize.Width - 32, 26),
             BackColor = UpsPresentation.CardBackground,
             ForeColor = UpsPresentation.TextPrimary,
         };
-        _input.KeyPress += (_, e) =>
+        if (numeric)
         {
-            if (!char.IsDigit(e.KeyChar) && !char.IsControl(e.KeyChar))
+            _input.KeyPress += (_, e) =>
             {
-                e.Handled = true;
-            }
-        };
+                if (!char.IsDigit(e.KeyChar) && !char.IsControl(e.KeyChar))
+                {
+                    e.Handled = true;
+                }
+            };
+        }
+        else
+        {
+            _input.MaxLength = maxLength;
+        }
         Controls.Add(_input);
 
-        var unitLabel = new Label
+        if (numeric)
         {
-            Text = "W",
-            ForeColor = UpsPresentation.TextSecondary,
-            BackColor = UpsPresentation.WindowBackground,
-            AutoSize = true,
-            Location = new Point(132, inputY + 4),
-        };
-        Controls.Add(unitLabel);
+            var unitLabel = new Label
+            {
+                Text = "W",
+                ForeColor = UpsPresentation.TextSecondary,
+                BackColor = UpsPresentation.WindowBackground,
+                AutoSize = true,
+                Location = new Point(132, inputY + 4),
+            };
+            Controls.Add(unitLabel);
+        }
 
         ClientSize = new Size(360, inputY + 26 + 14 + 36);
 
         var okButton = MakeDialogButton("OK", new Point(ClientSize.Width - 178, ClientSize.Height - 40));
         okButton.ForeColor = UpsPresentation.TextPrimary;
-        okButton.Click += (_, _) => Accept(current, max);
+        okButton.Click += (_, _) => Accept();
         var cancelButton = MakeDialogButton("Cancel", new Point(ClientSize.Width - 90, ClientSize.Height - 40));
         cancelButton.Click += (_, _) =>
         {
@@ -84,10 +124,17 @@ internal sealed class InputDialog : Form
         };
         // Clears the override so the app falls back to whatever the UPS reports.
         var resetButton = MakeDialogButton("Reset", new Point(16, ClientSize.Height - 40));
-        resetButton.Visible = current > 0;
+        resetButton.Visible = numeric ? currentNumber > 0 : !string.IsNullOrWhiteSpace(currentText);
         resetButton.Click += (_, _) =>
         {
-            Number = 0;
+            if (numeric)
+            {
+                Number = 0;
+            }
+            else
+            {
+                TextValue = null;
+            }
             DialogResult = DialogResult.OK;
             Close();
         };
@@ -98,9 +145,16 @@ internal sealed class InputDialog : Form
         AcceptButton = okButton;
         CancelButton = cancelButton;
 
-        if (current > 0)
+        if (numeric)
         {
-            _input.Text = current.ToString();
+            if (currentNumber > 0)
+            {
+                _input.Text = currentNumber.ToString();
+            }
+        }
+        else if (!string.IsNullOrEmpty(currentText))
+        {
+            _input.Text = currentText;
         }
 
         Shown += (_, _) =>
@@ -147,22 +201,31 @@ internal sealed class InputDialog : Form
         }
     }
 
-    private void Accept(int current, int max)
+    private void Accept()
     {
-        // Empty input means "reset to 0"; anything else must parse.
-        if (_input.Text.Trim().Length == 0)
+        if (_numeric)
         {
-            Number = 0;
-        }
-        else if (!int.TryParse(_input.Text.Trim(), out int parsed) || parsed > max)
-        {
-            Number = current;
-            SystemSounds.Beep.Play();
-            return;
+            // Empty input means "reset to 0"; anything else must parse.
+            if (_input.Text.Trim().Length == 0)
+            {
+                Number = 0;
+            }
+            else if (!int.TryParse(_input.Text.Trim(), out int parsed) || parsed < 0 || parsed > _maxNumber)
+            {
+                Number = _currentNumber;
+                SystemSounds.Beep.Play();
+                return;
+            }
+            else
+            {
+                Number = parsed;
+            }
         }
         else
         {
-            Number = parsed;
+            // MaxLength already caps the raw input, so the trimmed value always fits.
+            string value = _input.Text.Trim();
+            TextValue = value.Length == 0 ? null : value;
         }
 
         DialogResult = DialogResult.OK;

@@ -10,6 +10,7 @@ namespace UpSTrayMonitor;
 internal sealed class AppSettings
 {
     public const int MaxPowerLimitWatts = 100_000;
+    public const int MaxDeviceNameLength = 80;
 
     /// <summary>
     /// Manually set maximum (rated) UPS output power in watts. When the UPS
@@ -18,6 +19,12 @@ internal sealed class AppSettings
     /// UPS itself reports.
     /// </summary>
     public int MaxPowerWatts { get; set; }
+
+    /// <summary>
+    /// Optional user-friendly device name. Null or empty means that the
+    /// UPS-reported model should be shown instead.
+    /// </summary>
+    public string? DeviceName { get; set; }
 
     /// <summary>
     /// False only on the very first run (no settings file yet). The tray app
@@ -54,6 +61,14 @@ internal sealed class AppSettings
             if (settings.MaxPowerWatts is < 0 or > MaxPowerLimitWatts)
             {
                 settings.MaxPowerWatts = 0;
+            }
+
+            // Normalize a hand-edited name the way the dialog would store it:
+            // trimmed, blank means "no custom name", too long falls back to none.
+            settings.DeviceName = settings.DeviceName?.Trim();
+            if (string.IsNullOrWhiteSpace(settings.DeviceName) || settings.DeviceName.Length > MaxDeviceNameLength)
+            {
+                settings.DeviceName = null;
             }
 
             return settings;

@@ -15,7 +15,7 @@ namespace UpSTrayMonitor.Providers;
 /// interface is only probed when it has 8-byte in/out reports AND a sibling
 /// interface of the same USB device is on the UPS usage pages, so unrelated
 /// devices (keyboards, headsets, ...) are never written to. The interface is
-/// used only if it answers "Q1\r" with a well-formed "(...)" line.
+/// used only if it answers a status command with a well-formed "(...)" line.
 /// </summary>
 public sealed class MegatecHidProvider : IUpsProvider, IDisposable
 {
@@ -24,8 +24,10 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
     private const ushort VendorPage = 0xFF00;
     private const int ChunkSize = 8;
 
-    // Q1 is the usual status command; some units (Voltronic "QS" firmwares) only echo it and answer QS.
-    private static readonly string[] Commands = { "Q1", "QS" };
+    // Two status commands are in the wild: "Q1" (Megatec) and "QS" (Voltronic and the
+    // 0x0665/0x5161 units). Those units answer QS and only echo Q1 back, so QS is tried
+    // first and Q1 costs a poll slot only on the firmwares that actually need it.
+    private static readonly string[] Commands = { "QS", "Q1" };
     private const int ReplyTimeoutMs = 2000;
 
     private Channel? _channel;

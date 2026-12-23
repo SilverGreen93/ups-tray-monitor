@@ -40,6 +40,9 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
     private readonly Dictionary<string, DateTime> _rejected = new(StringComparer.OrdinalIgnoreCase);
     private static readonly TimeSpan RejectLifetime = TimeSpan.FromMinutes(2);
 
+    /// <summary>How soon to re-probe an interface that echoed instead of answering.</summary>
+    private static readonly TimeSpan BusyRetry = TimeSpan.FromSeconds(15);
+
     public UpsState? TryGetSample()
     {
         try
@@ -50,15 +53,25 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
                 return null;
             }
 
-            string? reply = _channel.Query(_channel.Command);
-            if (reply == null || !TryParse(reply, out UpsState? state))
+            // A unit that is mid-poll answers with nothing but an echo of the command.
+            // That is a busy signal, not a broken interface, so ask again right away.
+            for (int attempt = 0; attempt < 2; attempt++)
             {
-                // Unplugged or stopped answering: re-detect next poll.
-                Release();
-                return null;
+                string? reply = _channel.Query(_channel.Command, out bool echoed);
+                if (reply != null && TryParse(reply, out UpsState? state))
+                {
+                    return state;
+                }
+
+                if (!echoed)
+                {
+                    break;
+                }
             }
 
-            return state;
+            // Unplugged or stopped answering: re-detect next poll.
+            Release();
+            return null;
         }
         catch
         {
@@ -154,10 +167,14 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
             }
 
             Channel? channel = Channel.Open(path, i);
+            bool busy = false;
             foreach (string command in Commands)
             {
-                string? reply = channel?.Query(command);
-                log.Add($"{path} [{command}]: " + (reply == null ? "no reply" : $"\"{reply}\""));
+                bool echoed = false;
+                string? reply = channel == null ? null : channel.Query(command, out echoed);
+                busy |= echoed;
+                log.Add($"{path} [{command}]: "
+                        + (reply == null ? (echoed ? "(echo only)" : "no reply") : $"\"{reply}\""));
                 if (channel != null && reply != null && TryParse(reply, out _))
                 {
                     channel.Command = command;
@@ -166,7 +183,10 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
             }
 
             channel?.Dispose();
-            rejected[path] = DateTime.UtcNow.Add(RejectLifetime);
+
+            // An interface that echoes is alive, just busy: probe it again soon.
+            // One that says nothing at all gets the long cooldown.
+            rejected[path] = DateTime.UtcNow.Add(busy ? BusyRetry : RejectLifetime);
         }
 
         return null;
@@ -246,9 +266,15 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
             return new Channel(stream, info.InputLength);
         }
 
-        /// <summary>Sends a command and returns the reply line (without CR), or null.</summary>
-        public string? Query(string command)
+        /// <summary>
+        /// Sends a command and returns the reply line (without CR), or null when nothing
+        /// usable came back. <paramref name="echoed"/> tells an echo of the command - the
+        /// unit is busy - apart from silence, which means it is gone.
+        /// </summary>
+        public string? Query(string command, out bool echoed)
         {
+            echoed = false;
+
             // Drop anything left over from an earlier, timed-out query.
             while (ReadReport(50) != null)
             {
@@ -279,6 +305,7 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
                         // Some firmwares echo the command before the real reply.
                         if (reply.Length == 0 || reply.ToString() == command)
                         {
+                            echoed = reply.Length > 0;
                             reply.Clear();
                             continue;
                         }
@@ -406,7 +433,8 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
             {
                 Console.WriteLine("  No candidate interface (vendor page 0xFF00, 8-byte reports, next to a UPS interface).");
             }
-            else if (channel != null && TryParse(channel.Query(channel.Command) ?? "", out UpsState? s) && s != null)
+            else if (channel != null
+                     && TryParse(channel.Query(channel.Command, out _) ?? "", out UpsState? s) && s != null)
             {
                 Console.WriteLine($"  OK: in {s.InputVoltage:0.#} V, load {s.LoadPercent}%, battery {s.BatteryVoltage:0.#} V, status {s.Status}");
             }

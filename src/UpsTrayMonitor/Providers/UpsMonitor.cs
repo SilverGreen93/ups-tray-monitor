@@ -73,6 +73,15 @@ public sealed class UpsMonitor
 
         best ??= new UpsState();
 
+        // Sources that produced nothing can still explain themselves (shared interface, ...).
+        foreach (IUpsProvider provider in _providers)
+        {
+            if (provider is IUpsNoticeProvider { Notice: { } notice } && !details.Any(d => d.Label == provider.Name))
+            {
+                details.Add((provider.Name, notice));
+            }
+        }
+
         return new UpsSample
         {
             Status = best.Status,

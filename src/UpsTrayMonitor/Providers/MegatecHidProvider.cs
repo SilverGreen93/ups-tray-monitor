@@ -17,9 +17,12 @@ namespace UpSTrayMonitor.Providers;
 /// devices (keyboards, headsets, ...) are never written to. The interface is
 /// used only if it answers a status command with a well-formed "(...)" line.
 /// </summary>
-public sealed class MegatecHidProvider : IUpsProvider, IDisposable
+public sealed class MegatecHidProvider : IUpsProvider, IUpsNoticeProvider, IDisposable
 {
     public string Name => "Q1";
+
+    /// <summary>Why the vendor interface is not being read, or <c>null</c> when it is fine.</summary>
+    public string? Notice { get; private set; }
 
     private const ushort VendorPage = 0xFF00;
     private const int ChunkSize = 8;
@@ -29,6 +32,30 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
     // first and Q1 costs a poll slot only on the firmwares that actually need it.
     private static readonly string[] Commands = { "QS", "Q1" };
     private const int ReplyTimeoutMs = 2000;
+
+    /// <summary>What a vendor-interface query came back with.</summary>
+    private enum ReplyKind
+    {
+        /// <summary>Nothing at all: the interface or the unit is gone.</summary>
+        Silence,
+
+        /// <summary>Only our own command came back: the unit is mid-poll.</summary>
+        Echo,
+
+        /// <summary>The reply is an echo of a command we never sent: another program is talking.</summary>
+        Foreign,
+
+        /// <summary>A reply line that is not an echo of our command.</summary>
+        Good,
+    }
+
+    /// <summary>
+    /// Status and settings commands of this protocol family, used only to spot another
+    /// program's traffic on a shared interface. Commands in <see cref="Commands"/> that we
+    /// send ourselves are never counted.
+    /// </summary>
+    private static readonly string[] ForeignCommands =
+        ["QI", "QPI", "QGS", "QMOD", "QVFW", "M", "F", "I"];
 
     private Channel? _channel;
 
@@ -43,6 +70,9 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
     /// <summary>How soon to re-probe an interface that echoed instead of answering.</summary>
     private static readonly TimeSpan BusyRetry = TimeSpan.FromSeconds(15);
 
+    /// <summary>How long to leave an interface alone after another program was seen on it.</summary>
+    private static readonly TimeSpan ContentionRetry = TimeSpan.FromMinutes(1);
+
     public UpsState? TryGetSample()
     {
         try
@@ -53,23 +83,36 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
                 return null;
             }
 
-            // A unit that is mid-poll answers with nothing but an echo of the command.
-            // That is a busy signal, not a broken interface, so ask again right away.
             for (int attempt = 0; attempt < 2; attempt++)
             {
-                string? reply = _channel.Query(_channel.Command, out bool echoed);
-                if (reply != null && TryParse(reply, out UpsState? state))
+                string? reply = _channel.Query(_channel.Command, out ReplyKind kind);
+
+                if (kind == ReplyKind.Good && reply != null && TryParse(reply, out UpsState? state))
                 {
+                    Notice = null;
                     return state;
                 }
 
-                if (!echoed)
+                if (kind == ReplyKind.Foreign)
+                {
+                    // Somebody else is writing to this interface: stop talking over them,
+                    // leave the standard HID interface to feed the UI, and come back later.
+                    Notice = "Vendor interface is shared with another UPS program";
+                    _rejected[_channel.Path] = DateTime.UtcNow.Add(ContentionRetry);
+                    Release();
+                    return null;
+                }
+
+                // A unit that is mid-poll answers with nothing but an echo of the command.
+                // That is a busy signal, not a broken interface, so ask again right away.
+                if (kind != ReplyKind.Echo)
                 {
                     break;
                 }
             }
 
             // Unplugged or stopped answering: re-detect next poll.
+            Notice = null;
             Release();
             return null;
         }
@@ -170,12 +213,14 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
             bool busy = false;
             foreach (string command in Commands)
             {
-                bool echoed = false;
-                string? reply = channel == null ? null : channel.Query(command, out echoed);
-                busy |= echoed;
+                ReplyKind kind = ReplyKind.Silence;
+                string? reply = channel == null ? null : channel.Query(command, out kind);
+                busy |= kind == ReplyKind.Echo;
                 log.Add($"{path} [{command}]: "
-                        + (reply == null ? (echoed ? "(echo only)" : "no reply") : $"\"{reply}\""));
-                if (channel != null && reply != null && TryParse(reply, out _))
+                        + (reply == null
+                            ? kind switch { ReplyKind.Echo => "(echo only)", ReplyKind.Foreign => "(another program's command)", _ => "no reply" }
+                            : $"\"{reply}\""));
+                if (channel != null && kind == ReplyKind.Good && reply != null && TryParse(reply, out _))
                 {
                     channel.Command = command;
                     return channel;
@@ -242,11 +287,15 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
         private readonly FileStream _stream;
         private readonly int _reportLength;
 
+        /// <summary>Device path of the interface, used to blacklist it from the outside.</summary>
+        public string Path { get; }
+
         /// <summary>The status command this unit answers.</summary>
         public string Command { get; set; } = "Q1";
 
-        private Channel(FileStream stream, int reportLength)
+        private Channel(string path, FileStream stream, int reportLength)
         {
+            Path = path;
             _stream = stream;
             _reportLength = reportLength;
         }
@@ -263,17 +312,17 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
             }
 
             var stream = new FileStream(new SafeFileHandle(handle, ownsHandle: true), FileAccess.ReadWrite, 1, isAsync: true);
-            return new Channel(stream, info.InputLength);
+            return new Channel(path, stream, info.InputLength);
         }
 
         /// <summary>
-        /// Sends a command and returns the reply line (without CR), or null when nothing
-        /// usable came back. <paramref name="echoed"/> tells an echo of the command - the
-        /// unit is busy - apart from silence, which means it is gone.
+        /// Sends a command, returns the reply line (without CR), and says what the reply
+        /// was: our own echo (unit busy), a command we never sent (another program owns
+        /// the interface), a real reply, or nothing.
         /// </summary>
-        public string? Query(string command, out bool echoed)
+        public string? Query(string command, out ReplyKind kind)
         {
-            echoed = false;
+            kind = ReplyKind.Silence;
 
             // Drop anything left over from an earlier, timed-out query.
             while (ReadReport(50) != null)
@@ -302,15 +351,23 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
                 {
                     if (b == '\r')
                     {
+                        string line = reply.ToString();
+                        reply.Clear();
+
                         // Some firmwares echo the command before the real reply.
-                        if (reply.Length == 0 || reply.ToString() == command)
+                        if (line.Length == 0)
                         {
-                            echoed = reply.Length > 0;
-                            reply.Clear();
                             continue;
                         }
 
-                        return reply.ToString();
+                        if (line == command)
+                        {
+                            kind = ReplyKind.Echo;
+                            continue;
+                        }
+
+                        kind = IsForeign(line, command) ? ReplyKind.Foreign : ReplyKind.Good;
+                        return line;
                     }
 
                     if (b != 0)
@@ -321,6 +378,19 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
             }
 
             return null;
+        }
+
+        /// <summary>True when the reply is an echo of a command that only another program sends.</summary>
+        private static bool IsForeign(string reply, string command)
+        {
+            if (reply.StartsWith('(') || reply.StartsWith('#'))
+            {
+                return false; // looks like a real reply line
+            }
+
+            return ForeignCommands.Any(c => c != command
+                                            && reply.StartsWith(c, StringComparison.OrdinalIgnoreCase)
+                                            && (reply.Length == c.Length || !char.IsLetterOrDigit(reply[c.Length])));
         }
 
         /// <summary>Sends a command and appends every report received within 1.5 s as hex and ASCII.</summary>

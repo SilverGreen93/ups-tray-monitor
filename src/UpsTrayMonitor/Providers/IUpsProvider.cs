@@ -15,3 +15,13 @@ public interface IUpsProvider
     /// </summary>
     UpsState? TryGetSample();
 }
+
+/// <summary>
+/// Implemented by sources that can explain why they have no data, so the UI can
+/// say "another program owns the interface" instead of leaving a blank field.
+/// </summary>
+public interface IUpsNoticeProvider
+{
+    /// <summary>A short one-line reason, or <c>null</c> when there is nothing to report.</summary>
+    string? Notice { get; }
+}

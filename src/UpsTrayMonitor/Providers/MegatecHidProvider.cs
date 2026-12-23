@@ -31,7 +31,14 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
     private const int ReplyTimeoutMs = 2000;
 
     private Channel? _channel;
-    private readonly HashSet<string> _rejected = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Vendor interfaces that did not answer, and the time they may be probed again.
+    /// A unit that is merely busy (or owned by another program for a while) must not
+    /// stay blacklisted for the lifetime of the process, so entries expire.
+    /// </summary>
+    private readonly Dictionary<string, DateTime> _rejected = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan RejectLifetime = TimeSpan.FromMinutes(2);
 
     public UpsState? TryGetSample()
     {
@@ -116,10 +123,16 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
 
     // ------------------------------------------------------------- detection
 
-    /// <summary>Finds and verifies the first interface that answers Q1.</summary>
-    private static Channel? FindChannel(HashSet<string> rejected, out List<string> log)
+    /// <summary>Finds and verifies the first interface that answers a status command.</summary>
+    private static Channel? FindChannel(Dictionary<string, DateTime> rejected, out List<string> log)
     {
         log = new List<string>();
+        DateTime now = DateTime.UtcNow;
+        foreach (string stale in rejected.Where(kv => now >= kv.Value).Select(kv => kv.Key).ToList())
+        {
+            rejected.Remove(stale);
+        }
+
         List<string> paths = HidUpsProvider.Native.EnumerateHidPaths(out _);
         var info = paths.ToDictionary(p => p, ReadInfo);
 
@@ -127,7 +140,7 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
         {
             Info i = info[path];
             if (i.UsagePage != VendorPage || i.InputLength != ChunkSize + 1 || i.OutputLength != ChunkSize + 1
-                || rejected.Contains(path))
+                || rejected.TryGetValue(path, out DateTime retryAfter) && now < retryAfter)
             {
                 continue;
             }
@@ -153,7 +166,7 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
             }
 
             channel?.Dispose();
-            rejected.Add(path);
+            rejected[path] = DateTime.UtcNow.Add(RejectLifetime);
         }
 
         return null;
@@ -364,7 +377,7 @@ public sealed class MegatecHidProvider : IUpsProvider, IDisposable
     {
         Console.WriteLine();
         Console.WriteLine("Probing for a Megatec Q1 serial-over-HID channel...");
-        var rejected = new HashSet<string>();
+        var rejected = new Dictionary<string, DateTime>();
         Channel? channel;
         List<string> log;
         try
